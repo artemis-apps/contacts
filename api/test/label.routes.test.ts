@@ -1,0 +1,138 @@
+import { CONTACT_TYPE_ID } from '@ismou-workspace/contacts-contracts';
+import {
+  CONTACTS_API_PATHS,
+  type Label,
+  type LabelList,
+} from '@ismou-workspace/contacts-contracts/api';
+import { fillPath } from '@ismou-workspace/contracts';
+import { describe, expect, it } from 'vitest';
+import {
+  ADA,
+  type ContactsTest,
+  createContactsTest,
+  GRACE,
+  json,
+} from './support/contacts-test-app';
+
+const GOOGLE_CONTACT = { providerId: 'google', ownerId: ADA, contactId: 'c1234' };
+const OWN_CONTACT = {
+  providerId: 'contacts',
+  ownerId: ADA,
+  contactId: '4e5f6a7b-8c9d-4e0f-a1b2-c3d4e5f6a7b8',
+};
+
+const labelPath = (labelId: string) => fillPath(CONTACTS_API_PATHS.label, { labelId });
+
+async function createLabel(test: ContactsTest, headers: Record<string, string>, name: string) {
+  const response = await test.send(headers, 'POST', CONTACTS_API_PATHS.labels, {
+    name,
+    color: 'green',
+  });
+  expect(response.status).toBe(201);
+  return json<Label>(response);
+}
+
+const labelsOf = async (test: ContactsTest, headers: Record<string, string>) =>
+  (await json<LabelList>(test.send(headers, 'GET', CONTACTS_API_PATHS.labels))).labels;
+
+describe('labels', () => {
+  it('creates, lists, changes and deletes the account’s labels', async () => {
+    const test = createContactsTest();
+    const ada = test.signIn(ADA);
+
+    const work = await createLabel(test, ada, ' Work ');
+    expect(work).toMatchObject({ name: 'Work', color: 'green', members: [] });
+    await createLabel(test, ada, 'family');
+    expect((await labelsOf(test, ada)).map((label) => label.name)).toEqual(['family', 'Work']);
+
+    const renamed = await test.send(ada, 'PATCH', labelPath(work.id), {
+      name: 'Clients',
+      color: 'red',
+    });
+    expect(await json<Label>(renamed)).toMatchObject({
+      id: work.id,
+      name: 'Clients',
+      color: 'red',
+    });
+    const invalid = await test.send(ada, 'PATCH', labelPath(work.id), { name: '', color: 'pink' });
+    expect(invalid.status).toBe(400);
+
+    expect((await test.send(ada, 'DELETE', labelPath(work.id))).status).toBe(204);
+    expect((await labelsOf(test, ada)).map((label) => label.name)).toEqual(['family']);
+  });
+
+  it('keeps each account’s labels to itself', async () => {
+    const test = createContactsTest();
+    const ada = test.signIn(ADA);
+    const grace = test.signIn(GRACE);
+    const work = await createLabel(test, ada, 'Work');
+
+    expect(await labelsOf(test, grace)).toEqual([]);
+    expect(
+      (await test.send(grace, 'PATCH', labelPath(work.id), { name: 'Mine', color: 'red' })).status,
+    ).toBe(404);
+    expect((await test.send(grace, 'DELETE', labelPath(work.id))).status).toBe(404);
+    const membership = await test.send(grace, 'PUT', CONTACTS_API_PATHS.memberLabels, {
+      member: GOOGLE_CONTACT,
+      labelIds: [work.id],
+    });
+    expect(membership.status).toBe(404);
+    expect((await labelsOf(test, ada))[0]?.members).toEqual([]);
+  });
+
+  it('sets the labels of a contact of any provider', async () => {
+    const test = createContactsTest();
+    const ada = test.signIn(ADA);
+    const work = await createLabel(test, ada, 'Work');
+    const friends = await createLabel(test, ada, 'Friends');
+
+    const set = await test.send(ada, 'PUT', CONTACTS_API_PATHS.memberLabels, {
+      member: GOOGLE_CONTACT,
+      labelIds: [work.id, friends.id, work.id],
+    });
+    expect(set.status).toBe(200);
+    const labels = (await json<LabelList>(set)).labels;
+    expect(labels.map((label) => label.members)).toEqual([[GOOGLE_CONTACT], [GOOGLE_CONTACT]]);
+
+    await test.send(ada, 'PUT', CONTACTS_API_PATHS.memberLabels, {
+      member: GOOGLE_CONTACT,
+      labelIds: [friends.id],
+    });
+    expect((await labelsOf(test, ada)).map((label) => [label.name, label.members.length])).toEqual([
+      ['Friends', 1],
+      ['Work', 0],
+    ]);
+  });
+
+  it('follows a contact moved to another provider, and drops a deleted one', async () => {
+    const test = createContactsTest();
+    const ada = test.signIn(ADA);
+    const work = await createLabel(test, ada, 'Work');
+    await test.send(ada, 'PUT', CONTACTS_API_PATHS.memberLabels, {
+      member: GOOGLE_CONTACT,
+      labelIds: [work.id],
+    });
+
+    const moved = await test.send(ada, 'POST', CONTACTS_API_PATHS.memberMove, {
+      from: GOOGLE_CONTACT,
+      to: OWN_CONTACT,
+    });
+    expect(moved.status).toBe(204);
+    expect((await labelsOf(test, ada))[0]?.members).toEqual([OWN_CONTACT]);
+
+    await test.send(ada, 'POST', CONTACTS_API_PATHS.memberMove, { from: OWN_CONTACT, to: null });
+    expect((await labelsOf(test, ada))[0]?.members).toEqual([]);
+  });
+
+  it('needs a session reading contacts', async () => {
+    const test = createContactsTest();
+    expect((await test.app.request(CONTACTS_API_PATHS.labels)).status).toBe(401);
+    const profileOnly = test.signIn(ADA, ['account:read']);
+    expect((await test.send(profileOnly, 'GET', CONTACTS_API_PATHS.labels)).status).toBe(403);
+    const reader = test.signIn(GRACE, [`${CONTACT_TYPE_ID}:read`]);
+    expect(
+      (await test.send(reader, 'POST', CONTACTS_API_PATHS.labels, { name: 'A', color: 'blue' }))
+        .status,
+    ).toBe(201);
+  });
+});
