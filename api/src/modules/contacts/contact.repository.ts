@@ -1,4 +1,8 @@
-import type { Contact, ContactFields, ContactProvenance } from '@ismou-workspace/contacts-contracts';
+import type {
+  Contact,
+  ContactFields,
+  ContactProvenance,
+} from '@ismou-workspace/contacts-contracts';
 import { type AvatarReference, parseAvatarReference } from '@ismou-workspace/contracts';
 import { and, asc, eq, or, type SQL, sql } from 'drizzle-orm';
 import type { ContactsDatabase } from '../../database/contacts-database';

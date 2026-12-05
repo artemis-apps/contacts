@@ -1,6 +1,7 @@
 {
   "name": "@ismou-workspace/contacts-contracts",
   "version": "0.1.2",
+  "description": "The contacts.contact entity type of Ismou's Contacts app, and the DTOs of its API (./api).",
   "type": "module",
   "sideEffects": false,
   "exports": {

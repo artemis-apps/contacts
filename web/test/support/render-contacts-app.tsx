@@ -1,5 +1,9 @@
 import { PlatformProvider, relayed } from '@ismou-workspace/app-react';
-import { CONTACT_TYPE_ID, type Contact, type ContactInput } from '@ismou-workspace/contacts-contracts';
+import {
+  CONTACT_TYPE_ID,
+  type Contact,
+  type ContactInput,
+} from '@ismou-workspace/contacts-contracts';
 import {
   CONTACT_PAGE_PATH,
   CONTACTS_API_PATHS,

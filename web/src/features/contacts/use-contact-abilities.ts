@@ -1,5 +1,9 @@
 import { useEntityAbility, useHasPermission } from '@ismou-workspace/app-react';
-import { CONTACT_OPERATIONS, CONTACT_TYPE_ID, contactType } from '@ismou-workspace/contacts-contracts';
+import {
+  CONTACT_OPERATIONS,
+  CONTACT_TYPE_ID,
+  contactType,
+} from '@ismou-workspace/contacts-contracts';
 import { type ProviderSummary, typePermission } from '@ismou-workspace/contracts';
 import { useCallback } from 'react';
 import type { ContactEntity } from './contact-entity';
