@@ -1,19 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
-  contactFormValues,
-  validateContactForm,
+  changedInput,
+  contactText,
+  validateContactInput,
 } from '../../../src/features/contacts/contact-form-values';
 import { en } from '../../../src/translations/en';
 import { contactData } from '../../support/contact-fixtures';
 
 const CONTACT = contactData({ email: 'grace@example.com', company: 'US Navy' });
 
-describe('validateContactForm', () => {
+describe('validateContactInput', () => {
   it('requires a first name', () => {
-    const result = validateContactForm(
-      { ...contactFormValues(), firstName: '   ' },
-      en.contacts.validation,
-    );
+    const result = validateContactInput({ firstName: '   ' }, en.contacts.validation);
 
     expect(result).toEqual({
       success: false,
@@ -21,54 +19,45 @@ describe('validateContactForm', () => {
     });
   });
 
-  it('rejects an invalid email', () => {
-    const result = validateContactForm(
-      {
-        ...contactFormValues(),
-        firstName: 'Grace',
-        email: 'grace@',
-      },
+  it('says which list holds an invalid value', () => {
+    const result = validateContactInput(
+      { firstName: 'Grace', emails: [{ address: 'grace@', type: 'work' }] },
       en.contacts.validation,
     );
 
     expect(result.success).toBe(false);
     if (result.success) return;
-    expect(result.fieldErrors).toEqual({ email: 'Enter a valid email address.' });
+    expect(result.fieldErrors).toEqual({ emails: 'Enter a valid email address.' });
   });
 
   it('trims values and turns empty optional fields into null', () => {
-    const result = validateContactForm(
-      {
-        ...contactFormValues(),
-        firstName: ' Grace ',
-        company: '  ',
-      },
+    const result = validateContactInput(
+      { firstName: ' Grace ', company: '  ', note: '' },
       en.contacts.validation,
     );
 
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       success: true,
-      data: {
-        firstName: 'Grace',
-        lastName: '',
-        email: null,
-        phone: null,
-        company: null,
-        birthday: null,
-      },
+      data: { firstName: 'Grace', lastName: '', company: null, note: null },
     });
   });
 });
 
-describe('contactFormValues', () => {
-  it('starts from the edited contact, with empty text for missing fields', () => {
-    expect(contactFormValues(CONTACT)).toEqual({
+describe('changedInput', () => {
+  it('starts from the whole contact, its lists included', () => {
+    const input = changedInput(CONTACT, (current) => ({ ...current, nickname: 'Amazing' }));
+    expect(input).toMatchObject({
       firstName: 'Grace',
-      lastName: 'Hopper',
-      email: 'grace@example.com',
-      phone: '',
+      nickname: 'Amazing',
       company: 'US Navy',
-      birthday: '',
+      emails: [{ address: 'grace@example.com', type: 'other', label: null }],
     });
+  });
+});
+
+describe('contactText', () => {
+  it('is empty for missing fields', () => {
+    expect(contactText(CONTACT, 'company')).toBe('US Navy');
+    expect(contactText(CONTACT, 'middleName')).toBe('');
   });
 });

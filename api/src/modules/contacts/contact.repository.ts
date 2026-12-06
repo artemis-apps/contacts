@@ -25,21 +25,25 @@ export function createContactRepository(
   database: ContactsDatabase,
   resolveFileUrl: FileUrlResolver,
 ) {
-  const toRecord = (row: typeof contacts.$inferSelect): ContactRecord => ({
-    id: row.id,
-    ownerId: row.ownerId,
+  const toRecord = ({
+    id,
+    ownerId,
+    avatar,
+    createdByAccountId,
+    createdByAppId,
+    createdAt,
+    updatedAt,
+    ...fields
+  }: typeof contacts.$inferSelect): ContactRecord => ({
+    id,
+    ownerId,
     data: {
-      firstName: row.firstName,
-      lastName: row.lastName,
-      email: row.email,
-      phone: row.phone,
-      company: row.company,
-      birthday: row.birthday,
-      avatar: parseAvatarReference(row.avatar, resolveFileUrl),
-      createdBy: { accountId: row.createdByAccountId, appId: row.createdByAppId },
+      ...fields,
+      avatar: parseAvatarReference(avatar, resolveFileUrl),
+      createdBy: { accountId: createdByAccountId, appId: createdByAppId },
     },
-    createdAt: row.createdAt.toISOString(),
-    updatedAt: row.updatedAt.toISOString(),
+    createdAt: createdAt.toISOString(),
+    updatedAt: updatedAt.toISOString(),
   });
 
   const ofOwner = (ownerId: string, where?: SQL) => and(eq(contacts.ownerId, ownerId), where);
@@ -48,14 +52,19 @@ export function createContactRepository(
   const matching = (search: string) => {
     const needle = search.toLowerCase();
     return or(
-      ...[contacts.firstName, contacts.lastName, contacts.email, contacts.company].map(
-        (column) => sql`instr(lower(${column}), ${needle}) > 0`,
-      ),
+      ...[
+        contacts.firstName,
+        contacts.middleName,
+        contacts.lastName,
+        contacts.nickname,
+        contacts.company,
+      ].map((column) => sql`instr(lower(${column}), ${needle}) > 0`),
+      sql`exists (select 1 from json_each(${contacts.emails}) where instr(lower(json_extract(value, '$.address')), ${needle}) > 0)`,
     );
   };
 
   return {
-    /** `search` matches names, email and company, case-insensitively. */
+    /** `search` matches names, nickname, emails and company, case-insensitively. */
     listByOwner(ownerId: string, search?: string): ContactRecord[] {
       return database
         .select()

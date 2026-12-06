@@ -1,5 +1,9 @@
 import type { CoreActivityClient, CoreStorageClient } from '@ismou-workspace/app-server';
-import type { ContactFields, ContactProvenance } from '@ismou-workspace/contacts-contracts';
+import {
+  type ContactProvenance,
+  contactFieldsOf,
+  type ParsedContactInput,
+} from '@ismou-workspace/contacts-contracts';
 import type { Avatar } from '@ismou-workspace/contracts';
 import { normalizeImage } from '@ismou-workspace/server-kit/images';
 import { HTTPException } from 'hono/http-exception';
@@ -42,8 +46,12 @@ export function createContactService({ contacts, storage, activity }: ContactSer
     },
 
     /** `createdBy`: who created it, through which app, kept for the contact's life. */
-    create(ownerId: string, createdBy: ContactProvenance, fields: ContactFields): ContactRecord {
-      const contact = contacts.create(ownerId, createdBy, fields);
+    create(
+      ownerId: string,
+      createdBy: ContactProvenance,
+      input: ParsedContactInput,
+    ): ContactRecord {
+      const contact = contacts.create(ownerId, createdBy, contactFieldsOf(input));
       void activity?.record({
         level: 'info',
         action: 'contacts:contact-created',
@@ -53,8 +61,14 @@ export function createContactService({ contacts, storage, activity }: ContactSer
       return contact;
     },
 
-    update(ownerId: string, contactId: string, fields: ContactFields): ContactRecord {
-      const updated = contacts.update(ownerId, contactId, fields);
+    /** What the input leaves out (a client of version 1) stays as stored. */
+    update(ownerId: string, contactId: string, input: ParsedContactInput): ContactRecord {
+      const {
+        avatar: _avatar,
+        createdBy: _createdBy,
+        ...stored
+      } = getContact(ownerId, contactId).data;
+      const updated = contacts.update(ownerId, contactId, contactFieldsOf(input, stored));
       if (!updated) throw notFound();
       return updated;
     },

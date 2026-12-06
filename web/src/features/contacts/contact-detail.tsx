@@ -23,27 +23,94 @@ import {
   AtIcon,
   BuildingsIcon,
   CakeIcon,
+  CalendarBlankIcon,
+  CaretDownIcon,
+  CaretUpIcon,
   EnvelopeSimpleIcon,
+  GlobeSimpleIcon,
+  MapPinIcon,
+  NoteIcon,
   PhoneIcon,
+  StarIcon,
   UserIcon,
+  UsersThreeIcon,
   XIcon,
 } from '@phosphor-icons/react';
 import type * as React from 'react';
-import { useId, useRef } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Link, type To } from 'react-router';
 import { useMessages } from '../../translations';
 import { ContactLabelTags } from '../labels/contact-label-tags';
 import { ContactLabelsPicker } from '../labels/contact-labels-picker';
 import { labelsOf, useLabels } from '../labels/use-labels';
+import { ContactAddresses } from './contact-addresses';
 import { ContactAvatarEditor } from './contact-avatar-editor';
-import { contactDisplayName } from './contact-display-name';
+import { contactDisplayName, contactFullName } from './contact-display-name';
 import type { ContactEntity, ContactRef } from './contact-entity';
 import { ContactField } from './contact-field';
+import type { ContactTextField } from './contact-form-values';
 import { ContactProvenance } from './contact-provenance';
+import { ContactValueList } from './contact-value-list';
 import { useCanChangePicture, useContactAbility } from './use-contact-abilities';
 import { useContactActions } from './use-contact-actions';
 import { useContactLocation } from './use-contact-location';
 import { useContact } from './use-contacts';
+import { useSaveContact } from './use-save-contact';
+
+/** The parts of a name few contacts have: shown once known, or on request. */
+const MORE_NAMES = [
+  'prefix',
+  'middleName',
+  'suffix',
+  'nickname',
+  'phoneticFirstName',
+  'phoneticMiddleName',
+  'phoneticLastName',
+] as const satisfies readonly ContactTextField[];
+
+interface FavoriteButtonProps {
+  getContact: () => ContactEntity;
+  canWrite: boolean;
+}
+
+/** Stars the contact (favorites come first in the list), or unstars it. */
+function FavoriteButton({ getContact, canWrite }: FavoriteButtonProps) {
+  const t = useMessages().contacts;
+  const save = useSaveContact(getContact);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<Error | null>(null);
+  const favorite = getContact().data.favorite;
+  if (!canWrite && !favorite) return null;
+
+  async function toggle() {
+    setPending(true);
+    try {
+      await save('favorite', (input) => ({ ...input, favorite: !favorite }));
+      setError(null);
+    } catch (cause) {
+      setError(cause as Error);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        aria-pressed={favorite}
+        disabled={!canWrite}
+        loading={pending}
+        onClick={() => void toggle()}
+      >
+        <StarIcon weight={favorite ? 'fill' : 'regular'} />
+        {favorite ? t.favorite.remove : t.favorite.add}
+      </Button>
+      <ErrorAlert title={t.validation.favorite} error={error} />
+    </>
+  );
+}
 
 interface PanelBarProps {
   listTo: To;
@@ -135,6 +202,26 @@ function ContactCard({ contact, provider, titleId, moveError }: ContactCardProps
   latest.current = contact;
   const getContact = () => latest.current;
   const { email, phone } = contact.data;
+  const [allNames, setAllNames] = useState(false);
+  const field = (
+    name: ContactTextField,
+    icon: React.ReactNode,
+    options: { wide?: boolean; type?: 'date'; multiline?: boolean } = {},
+  ) => (
+    <ContactField
+      key={name}
+      getContact={getContact}
+      name={name}
+      label={t.fields[name].label}
+      icon={icon}
+      placeholder={t.fields[name].placeholder}
+      type={options.type}
+      multiline={options.multiline}
+      canWrite={canWrite}
+      className={options.wide ? 'sm:col-span-2' : undefined}
+    />
+  );
+  const moreNames = MORE_NAMES.filter((name) => allNames || contact.data[name] !== null);
 
   return (
     <Stack gap="xl" className="mx-auto w-full max-w-xl px-(--frame-gutter) pt-2 pb-16">
@@ -148,7 +235,7 @@ function ContactCard({ contact, provider, titleId, moveError }: ContactCardProps
               canChange={canChangePicture(contact, provider)}
             />
           }
-          title={contactDisplayName(contact.data)}
+          title={contactFullName(contact.data)}
         >
           <ContactWhereabouts contact={contact} provider={provider} />
         </EntityHeader>
@@ -170,73 +257,64 @@ function ContactCard({ contact, provider, titleId, moveError }: ContactCardProps
             </Button>
           )}
           <ContactLabelsPicker contact={contact} />
+          <FavoriteButton getContact={getContact} canWrite={canWrite} />
         </Inline>
         <ContactLabelTags labels={labels} label={messages.labels.section} />
       </Stack>
 
       <FormGrid>
-        <ContactField
-          getContact={getContact}
-          name="firstName"
-          label={t.fields.firstName.label}
-          icon={<UserIcon />}
-          placeholder={t.fields.firstName.placeholder}
-          autoComplete="off"
-          canWrite={canWrite}
-        />
-        <ContactField
-          getContact={getContact}
-          name="lastName"
-          label={t.fields.lastName.label}
-          icon={null}
-          placeholder={t.fields.lastName.placeholder}
-          autoComplete="off"
-          canWrite={canWrite}
-        />
-        <ContactField
-          getContact={getContact}
-          name="email"
-          label={t.fields.email.label}
-          icon={<AtIcon />}
-          placeholder={t.fields.email.placeholder}
-          type="email"
-          autoComplete="off"
-          canWrite={canWrite}
-          className="sm:col-span-2"
-        />
-        <ContactField
-          getContact={getContact}
-          name="phone"
-          label={t.fields.phone.label}
-          icon={<PhoneIcon />}
-          placeholder={t.fields.phone.placeholder}
-          type="tel"
-          autoComplete="off"
-          canWrite={canWrite}
-          className="sm:col-span-2"
-        />
-        <ContactField
-          getContact={getContact}
-          name="company"
-          label={t.fields.company.label}
-          icon={<BuildingsIcon />}
-          placeholder={t.fields.company.placeholder}
-          autoComplete="off"
-          canWrite={canWrite}
-          className="sm:col-span-2"
-        />
-        <ContactField
-          getContact={getContact}
-          name="birthday"
-          label={t.fields.birthday.label}
-          icon={<CakeIcon />}
-          placeholder={t.fields.birthday.placeholder}
-          type="date"
-          autoComplete="off"
-          canWrite={canWrite}
-          className="sm:col-span-2"
-        />
+        {field('firstName', <UserIcon />)}
+        {field('lastName', null)}
+        {moreNames.map((name) => field(name, null))}
+        {canWrite && (
+          <Inline className="sm:col-span-2">
+            {/* Lines the button up with the fields, under their icon. */}
+            <span aria-hidden className="size-4 shrink-0" />
+            <Button variant="ghost" size="sm" onClick={() => setAllNames((shown) => !shown)}>
+              {allNames ? <CaretUpIcon /> : <CaretDownIcon />}
+              {allNames ? t.fields.fewerNames : t.fields.moreNames}
+            </Button>
+          </Inline>
+        )}
       </FormGrid>
+      <ContactValueList
+        getContact={getContact}
+        name="emails"
+        icon={<AtIcon />}
+        canWrite={canWrite}
+      />
+      <ContactValueList
+        getContact={getContact}
+        name="phones"
+        icon={<PhoneIcon />}
+        canWrite={canWrite}
+      />
+      <ContactAddresses getContact={getContact} icon={<MapPinIcon />} canWrite={canWrite} />
+      <FormGrid>
+        {field('company', <BuildingsIcon />, { wide: true })}
+        {field('jobTitle', null)}
+        {field('department', null)}
+        {field('birthday', <CakeIcon />, { wide: true, type: 'date' })}
+      </FormGrid>
+      <ContactValueList
+        getContact={getContact}
+        name="dates"
+        icon={<CalendarBlankIcon />}
+        canWrite={canWrite}
+      />
+      <ContactValueList
+        getContact={getContact}
+        name="websites"
+        icon={<GlobeSimpleIcon />}
+        canWrite={canWrite}
+      />
+      <ContactValueList
+        getContact={getContact}
+        name="relations"
+        icon={<UsersThreeIcon />}
+        canWrite={canWrite}
+      />
+      {(canWrite || contact.data.note) && field('note', <NoteIcon />, { multiline: true })}
 
       <ContactProvenance contact={contact} />
     </Stack>

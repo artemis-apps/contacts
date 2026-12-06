@@ -47,6 +47,7 @@ export interface ContactGroupLabels {
   thisWeek: string;
   thisMonth: string;
   noCompany: string;
+  favorites: string;
 }
 
 export interface ContactGroup {
@@ -171,7 +172,16 @@ export function groupContacts(
   labels: ContactGroupLabels,
 ): ContactGroup[] {
   switch (view) {
-    case 'all':
+    case 'all': {
+      // Favorites first, in a group of their own.
+      const favorites = contacts.filter((contact) => contact.data.favorite);
+      const others = groupAlphabetically(contacts.filter((contact) => !contact.data.favorite));
+      if (!favorites.length) return others;
+      return [
+        { key: 'favorites', label: labels.favorites, contacts: [...favorites].sort(byName) },
+        ...others,
+      ];
+    }
     case 'shared':
       return groupAlphabetically(contacts);
     case 'recent':

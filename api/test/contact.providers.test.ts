@@ -37,6 +37,62 @@ async function list(test: ContactsTest, query = '', ownerId = ADA) {
 }
 
 describe('contacts, as a provider', () => {
+  it('holds what an address book holds, and keeps it from clients of version 1', async () => {
+    const test = createContactsTest();
+    const created = await create(test, {
+      prefix: 'Dr',
+      firstName: 'Grace',
+      middleName: 'Brewster',
+      lastName: 'Hopper',
+      nickname: 'Amazing Grace',
+      emails: [
+        { address: 'grace@navy.example', type: 'work' },
+        { address: 'grace@home.example', type: 'custom', label: 'Boat' },
+      ],
+      phones: [{ number: '+1 555 0100', type: 'mobile' }],
+      addresses: [{ street: '1 Navy Road', city: 'Arlington', type: 'work' }],
+      dates: [{ date: '1930-06-15', type: 'anniversary' }],
+      websites: [{ url: 'https://navy.example', type: 'work' }],
+      relations: [{ name: 'Vincent', type: 'spouse' }],
+      note: 'COBOL.',
+      favorite: true,
+    });
+    expect(dataOf(created)).toMatchObject({
+      prefix: 'Dr',
+      middleName: 'Brewster',
+      email: 'grace@navy.example',
+      emails: [
+        { address: 'grace@navy.example', type: 'work', label: null },
+        { address: 'grace@home.example', type: 'custom', label: 'Boat' },
+      ],
+      phone: '+1 555 0100',
+      addresses: [{ street: '1 Navy Road', city: 'Arlington', country: null, type: 'work' }],
+      relations: [{ name: 'Vincent', type: 'spouse', label: null }],
+      note: 'COBOL.',
+      favorite: true,
+    });
+    // Found by any email, and by nickname.
+    expect((await list(test, '?search=home.example')).map(({ id }) => id)).toEqual([created.id]);
+    expect((await list(test, '?search=amazing')).map(({ id }) => id)).toEqual([created.id]);
+
+    // A client of version 1 knows one email and one phone: it changes those only.
+    const updated = await test.provider('PATCH', providedContact(created.id), {
+      ownerId: ADA,
+      body: { firstName: 'Grace', lastName: 'Hopper', email: 'grace@new.example', phone: null },
+    });
+    expect(dataOf(await json<ProviderEntity>(updated))).toMatchObject({
+      middleName: 'Brewster',
+      note: 'COBOL.',
+      emails: [
+        { address: 'grace@new.example', type: 'work' },
+        { address: 'grace@home.example', type: 'custom', label: 'Boat' },
+      ],
+      phones: [],
+      phone: null,
+      favorite: true,
+    });
+  });
+
   it('creates, lists, reads, updates and deletes the owner’s contacts', async () => {
     const test = createContactsTest();
 

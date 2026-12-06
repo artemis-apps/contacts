@@ -3,6 +3,8 @@ import {
   CONTACT_TYPE_ID,
   type Contact,
   type ContactInput,
+  ContactInputSchema,
+  contactFieldsOf,
 } from '@ismou-workspace/contacts-contracts';
 import {
   CONTACT_PAGE_PATH,
@@ -102,15 +104,13 @@ function matches(contact: ContactEntity, search: string) {
   );
 }
 
+/** What a provider stores of the input, as the contacts app does. */
 function fromInput(input: ContactInput, previous: Contact): Contact {
+  const { avatar, createdBy, ...stored } = previous;
   return {
-    ...previous,
-    firstName: input.firstName,
-    lastName: input.lastName ?? '',
-    email: input.email ?? null,
-    phone: input.phone ?? null,
-    company: input.company ?? null,
-    birthday: input.birthday ?? null,
+    ...contactFieldsOf(ContactInputSchema.parse(input), stored),
+    avatar,
+    createdBy,
   };
 }
 

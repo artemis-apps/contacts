@@ -26,7 +26,7 @@ import type { FieldErrors } from '@ismou-workspace/web-kit';
 import { type FormEvent, useState } from 'react';
 import { useMessages } from '../../translations';
 import type { ContactEntity } from './contact-entity';
-import { contactFormValues, validateContactForm } from './contact-form-values';
+import { validateContactInput } from './contact-form-values';
 import { useCreateContact } from './use-contacts';
 
 interface NewContactFormProps {
@@ -51,17 +51,14 @@ function NewContactForm({ providers, onCreated }: NewContactFormProps) {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const result = validateContactForm(
-      { ...contactFormValues(), firstName, lastName },
-      t.contacts.validation,
-    );
+    const result = validateContactInput({ firstName, lastName }, t.contacts.validation);
     if (!result.success) {
       setFieldErrors(result.fieldErrors);
       return;
     }
     setFieldErrors({});
     create.mutate(
-      { providerId, input: result.data },
+      { providerId, input: { firstName, lastName } },
       { onSuccess: ({ entity }) => onCreated(entity) },
     );
   }

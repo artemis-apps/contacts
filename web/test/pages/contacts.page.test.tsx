@@ -220,6 +220,32 @@ describe('a contact', () => {
     });
   });
 
+  it('adds several emails, each with its type, and stars the contact', async () => {
+    const ada = contactEntity({ firstName: 'Ada', lastName: 'Lovelace', email: 'ada@home.test' });
+    const app = renderContactsApp({ contacts: [ada], path: contactPagePath(ada) });
+    const detail = await screen.findByRole('region', { name: 'Ada Lovelace' });
+    // A provider of version 1's email is the first of the list.
+    expect(within(detail).getByRole('button', { name: 'Other ada@home.test' })).toBeDefined();
+
+    fireEvent.click(within(detail).getByRole('button', { name: 'Add an email' }));
+    const input = await within(detail).findByLabelText('Home');
+    fireEvent.change(input, { target: { value: 'ada@work.test' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(await within(detail).findByRole('button', { name: 'Home ada@work.test' })).toBeDefined();
+    expect(app.requests('PATCH')[0]?.body).toMatchObject({
+      emails: [
+        { address: 'ada@home.test', type: 'other', label: null },
+        { address: 'ada@work.test', type: 'home', label: null },
+      ],
+    });
+
+    fireEvent.click(within(detail).getByRole('button', { name: 'Add to favorites' }));
+    expect(
+      await within(detail).findByRole('button', { name: 'Remove from favorites' }),
+    ).toBeDefined();
+    expect(app.requests('PATCH')[1]?.body).toMatchObject({ favorite: true });
+  });
+
   it('keeps a contact shared to read only as it is, and says so', async () => {
     renderContactsApp({ contacts: [LINUS], path: contactPagePath(LINUS) });
 
@@ -273,14 +299,9 @@ describe('a contact', () => {
     await waitFor(() => expect(within(detail).queryByText('Saved in Google')).toBeNull());
     const moved = app.state.contacts[0];
     expect(moved?.providerId).toBe('contacts');
-    expect(app.requests('POST', RELAYED_CREATIONS)[0]?.body).toEqual({
-      firstName: 'Alan',
-      lastName: 'Turing',
-      email: null,
-      phone: null,
-      company: null,
-      birthday: null,
-    });
+    // Everything it holds goes with it, but its picture and provenance.
+    const { avatar: _avatar, createdBy: _createdBy, ...fields } = ALAN.data;
+    expect(app.requests('POST', RELAYED_CREATIONS)[0]?.body).toEqual(fields);
     const avatar = ALAN.data.avatar;
     expect(moved?.data.avatar).toEqual(avatar);
     expect(app.requests('DELETE')[0]?.path).toBe(relayedContactPath(ALAN));

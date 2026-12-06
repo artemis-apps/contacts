@@ -1,4 +1,4 @@
-import { CONTACT_TYPE_ID, type Contact } from '@ismou-workspace/contacts-contracts';
+import { CONTACT_TYPE_ID, type Contact, ContactSchema } from '@ismou-workspace/contacts-contracts';
 import type { ProviderSummary } from '@ismou-workspace/contracts';
 import type { ContactEntity } from '../../src/features/contacts/contact-entity';
 
@@ -8,9 +8,12 @@ export const SOMEONE_ELSE = '5b9e1f37-2c4d-4e6f-8a1b-3c5d7e9f0a2b';
 
 const ALL_PERMISSIONS = ['read', 'write', 'share'];
 
-/** A contact's data: Grace Hopper unless told otherwise. */
+/**
+ * A contact's data: Grace Hopper unless told otherwise. What is left out takes its default; an
+ * `email` or `phone` alone becomes the list, as a provider of version 1 serves it.
+ */
 export function contactData(overrides: Partial<Contact> = {}): Contact {
-  return {
+  return ContactSchema.parse({
     firstName: 'Grace',
     lastName: 'Hopper',
     email: null,
@@ -20,7 +23,7 @@ export function contactData(overrides: Partial<Contact> = {}): Contact {
     avatar: { kind: 'generated', seed: crypto.randomUUID() },
     createdBy: { accountId: ME, appId: 'contacts' },
     ...overrides,
-  };
+  });
 }
 
 /** A contact of the contacts app, owned by the signed-in account, unless told otherwise. */
